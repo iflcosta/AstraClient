@@ -1,0 +1,122 @@
+# Secrets / generated release material
+src/framework/core/keymaterial.gen.h
+
+# Crash dumps / symbols
+crashdumps/
+symbols/
+
+# Build outputs - binaries and symbols
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# Visual Studio / MSBuild
+.vs/
+*.suo
+*.user
+*.vcxproj.user
+*.sln.docstates
+
+# Intermediate files
+*.obj
+*.pch
+*.ipdb
+*.iobj
+*.tlog
+*.lastbuildstate
+*.idb
+*.res
+*.rct
+*.aps
+*.ncb
+*.sdf
+*.opensdf
+*.cachefile
+
+# MSBuild generated
+.builds/
+BuildLog.*
+[Bb]uild[Ll]og.*
+
+# CMake / Ninja / generic build systems
+build/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CMakeUserPresets.json
+compile_commands.json
+Makefile
+*.ninja
+.ninja_deps
+.ninja_log
+
+# Package managers
+vcpkg_installed/
+.vcpkg/
+
+# Logs / diagnostics
+*.log
+*.dmp
+
+# IDEs / editors
+.vscode/
+.idea/
+.lvimrc
+*.swp
+*.swo
+*.bak
+*~
+*.autosave
+*.kate-swap
+
+# clang tooling
+.clang_complete
+.clangd/
+.cache/
+
+# Profilers / analyzers
+*.psess
+*.vsp
+*.vspx
+
+# Temporary compiler files
+*_i.c
+*_p.c
+*.meta
+*.pgc
+*.pgd
+*.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp
+*.tmp_proj
+*.pidb
+*.scc
+*.vspscc
+*.vssscc
+
+# Generic generated folders
+bin/
+obj/
+[Bb]uild[Ll]og.*
+TestResult*/
+
+# Archives
+*.zip
+*.7z
+*.gz
+*.rar
+
+# OS generated files
+Thumbs.db
+.DS_Store
+.directory
+
+# Keep gitignore tracked
+!.gitignore
