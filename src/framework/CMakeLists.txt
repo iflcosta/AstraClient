@@ -1,21 +1,4 @@
-# framework flags
-# FRAMEWORK_SOUND
-# FRAMEWORK_GRAPHICS
-# FRAMEWORK_NET
-# FRAMEWORK_XML
-
-# CMAKE_CURRENT_LIST_DIR cmake 2.6 compatibility
-if(${CMAKE_MAJOR_VERSION} EQUAL 2 AND ${CMAKE_MINOR_VERSION} EQUAL 6)
-    get_filename_component(CMAKE_CURRENT_LIST_DIR ${CMAKE_CURRENT_LIST_FILE} PATH)
-endif(${CMAKE_MAJOR_VERSION} EQUAL 2 AND ${CMAKE_MINOR_VERSION} EQUAL 6)
-
-# add framework cmake modules
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake;${CMAKE_MODULE_PATH}")
-
-set(framework_LIBRARIES "")
-set(framework_DEFINITIONS "")
-set(framework_INCLUDE_DIRS "${CMAKE_CURRENT_LIST_DIR}/..")
-set(framework_SOURCES ${framework_SOURCES}
+target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/const.h
     ${CMAKE_CURRENT_LIST_DIR}/global.h
     ${CMAKE_CURRENT_LIST_DIR}/pch.h
@@ -158,252 +141,8 @@ set(framework_SOURCES ${framework_SOURCES}
     ${CMAKE_CURRENT_LIST_DIR}/platform/platform.h
 )
 
-set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/luafunctions.cpp
-                            PROPERTIES LANGUAGE CXX COMPILE_FLAGS "-g0 -Os")
-
-# some build options
-option(LUAJIT "Use lua jit" ON)
-if(NOT APPLE)
-    option(CRASH_HANDLER "Generate crash reports" ON)
-    option(USE_STATIC_LIBS "Don't use shared libraries (dlls)" ON)
-    option(USE_LIBCPP "Use the new libc++ library instead of stdc++" OFF)
-    option(USE_LTO "Use link time optimizations" OFF)
-else()
-    set(CRASH_HANDLER OFF)
-    set(USE_STATIC_LIBS ON)
-    set(USE_LIBCPP ON)
-endif()
-set(BUILD_COMMIT "devel" CACHE "Git commit string (intended for releases)" STRING)
-set(BUILD_REVISION 0 CACHE "Git revision string (intended for releases)" STRING)
-
-# default build type
-if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE "release")
-endif()
-
-set (CMAKE_CXX_STANDARD 17)
-
-# gcc compile flags
-set(WARNS_FLAGS "-Wall -Wextra -Wno-unused -Wno-unused-parameter -Wno-unused-result")
-if(WASM)
-    set(CMAKE_CXX_FLAGS                   "${CMAKE_CXX_FLAGS} ${WARNS_FLAGS} ${ARCH_FLAGS} -s USE_ZLIB=1 -s USE_LIBPNG=1 -s USE_SDL=2 -s USE_BOOST_HEADERS=1 -s USE_PTHREADS=1 -O1") # add -Ofast
-    set(framework_INCLUDE_DIRS ${framework_INCLUDE_DIRS} 
-            D:\\wasm\\physfs\\src 
-            D:\\wasm\\lua-lua-5.1\\src)
-    set(framework_LIBRARIES ${framework_LIBRARIES} "D:/wasm/physfs/build/libphysfs.a")
-
-    include_directories("D:\\wasm\\lua-lua-5.1")
-    set( LUA_DIR "D:/wasm/lua-lua-5.1/src" )
-    set ( LUA_SRC ${LUA_DIR}/lapi.c ${LUA_DIR}/lcode.c ${LUA_DIR}/ldebug.c ${LUA_DIR}/ldo.c ${LUA_DIR}/ldump.c ${LUA_DIR}/lfunc.c 
-      ${LUA_DIR}/lgc.c ${LUA_DIR}/llex.c ${LUA_DIR}/lmem.c ${LUA_DIR}/lobject.c ${LUA_DIR}/lopcodes.c ${LUA_DIR}/lparser.c ${LUA_DIR}/lstate.c 
-      ${LUA_DIR}/lstring.c ${LUA_DIR}/ltable.c ${LUA_DIR}/ltm.c ${LUA_DIR}/lundump.c ${LUA_DIR}/lvm.c ${LUA_DIR}/lzio.c ${LUA_DIR}/lauxlib.c 
-      ${LUA_DIR}/lbaselib.c ${LUA_DIR}/ldblib.c ${LUA_DIR}/liolib.c ${LUA_DIR}/lmathlib.c ${LUA_DIR}/loslib.c ${LUA_DIR}/ltablib.c 
-      ${LUA_DIR}/lstrlib.c ${LUA_DIR}/linit.c )
-    set_source_files_properties(${LUA_SRC} PROPERTIES LANGUAGE CXX )
-    set(framework_SOURCES ${framework_SOURCES} ${LUA_SRC})
-    message(STATUS "LUA: " ${LUA_SRC})
-else()
-    set(CMAKE_CXX_FLAGS                   "${CMAKE_CXX_FLAGS} ${WARNS_FLAGS} ${ARCH_FLAGS} -pipe")
-    set(CMAKE_CXX_FLAGS_COMPILESPEED      "-O0")
-    set(CMAKE_CXX_FLAGS_DEBUG             "-O0 -g")
-    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO    "-O1 -g -fno-omit-frame-pointer")
-    set(CMAKE_CXX_FLAGS_RELEASE           "-O2")
-    set(CMAKE_CXX_FLAGS_PERFORMANCE       "-Ofast -march=native")
-endif()
-
-if(USE_LTO)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fwhole-program -flto")
-    if(WIN32)
-        set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -Wl,-O1,--gc-sections,--sort-common,--relax")
-    else()
-        set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -Wl,-O1,--gc-sections,--sort-common,--relax,-z,relro")
-    endif()
-endif()
-
-# process options
-if(USE_STATIC_LIBS)
-        if(NOT APPLE)
-            set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -static-libgcc -static-libstdc++")
-        endif()
-        message(STATUS "Link to static libraries: ON")
-        set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
-else()
-        message(STATUS "Link to static libraries: OFF")
-endif()
-
-message(STATUS "Build type: " ${CMAKE_BUILD_TYPE})
-add_definitions(-D"BUILD_TYPE=\\\"${CMAKE_BUILD_TYPE}\\\"")
-message(STATUS "Build commit: ${BUILD_COMMIT}")
-add_definitions(-D"BUILD_COMMIT=\\\"${BUILD_COMMIT}\\\"")
-message(STATUS "Build revision: ${BUILD_REVISION}")
-add_definitions(-D"BUILD_REVISION=${BUILD_REVISION}")
-
-message(STATUS "Build with encryption")
-add_definitions(-D"WITH_ENCRYPTION")
-
-# main libs
-if(NOT WASM)
-    # find boost
-    set(REQUIRED_BOOST_COMPONENTS system filesystem)
-    set(Boost_USE_MULTITHREADED ON)
-    set(Boost_USE_STATIC_LIBS ${USE_STATIC_LIBS})
-    find_package(Boost 1.67.0 COMPONENTS ${REQUIRED_BOOST_COMPONENTS} REQUIRED)
-
-    #find zip
-    find_package(LibZip REQUIRED)
-    find_package(ZLIB REQUIRED)
-    find_package(BZip2 REQUIRED)
-
-    #find lua
-    if(LUAJIT)
-        find_package(LuaJIT REQUIRED)
-        set(LUA_INCLUDE_DIR ${LUAJIT_INCLUDE_DIR})
-        set(LUA_LIBRARY ${LUAJIT_LIBRARY})
-
-        if(APPLE)
-          set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -pagezero_size 10000 -image_base 100000000")
-        endif()
-    else()
-        find_package(Lua REQUIRED)
-    endif()
-    message(STATUS "LuaJIT: " ${LUAJIT})
-
-    find_package(PhysFS REQUIRED)
-    find_package(OpenSSL REQUIRED)
-    find_package(ZLIB REQUIRED)
-
-    set(framework_LIBRARIES ${framework_LIBRARIES}
-        ${Boost_LIBRARIES}
-        ${LUA_LIBRARY}
-        ${PHYSFS_LIBRARY}
-        ${OPENSSL_LIBRARIES}
-        ${ZLIB_LIBRARY}
-        ${LIBZIP_LIBRARY}
-	${ZLIB_LIBRARY}
-	${BZIP2_LIBRARIES}
-    )
-
-    if(WIN32)
-        set(framework_LIBRARIES ${framework_LIBRARIES} -lbcrypt -ldbghelp -lshlwapi -liphlpapi -lpsapi)
-    endif()
-
-    set(framework_INCLUDE_DIRS ${framework_INCLUDE_DIRS}
-        ${Boost_INCLUDE_DIRS}
-        ${LUA_INCLUDE_DIR}
-        ${PHYSFS_INCLUDE_DIR}
-        ${OPENSSL_INCLUDE_DIR}
-        ${framework_INCLUDE_DIRS}
-        ${LIBZIP_INCLUDE_DIR_ZIP}
-        ${LIBZIP_INCLUDE_DIR_ZIPCONF}
-	${ZLIB_INCLUDE_DIR}
-	${BZIP2_INCLUDE_DIR}
-    )
-endif()
-
-
-if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-    message(STATUS "Debug information: ON")
-else()
-    message(STATUS "Debug information: OFF")
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DNDEBUG) # NDEBUG disable asserts
-    if(NOT APPLE)
-        set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -Wl,-s") # strip all debug information
-        if(NOT WASM)
-            set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -Wl,--as-needed") # only link needed libraries
-        endif()
-    endif()
-endif()
-
-if(CRASH_HANDLER)
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DCRASH_HANDLER)
-    message(STATUS "Crash handler: ON")
-    if(WIN32)
-        set(framework_LIBRARIES ${framework_LIBRARIES} imagehlp)
-    endif()
-else()
-    message(STATUS "Crash handler: OFF")
-endif()
-
-if(USE_LIBCPP)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -stdlib=libc++")
-endif()
-
-if(WIN32)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mthreads")
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -D_WIN32_WINNT=0x0501 -DWIN32)
-    #set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -Wl,--large-address-aware") # strip all debug information
-    set(SYSTEM_LIBRARIES "")
-else()
-    if(APPLE)
-        set(framework_DEFINITIONS ${framework_DEFINITIONS} -D_REENTRANT) # enable thread safe code
-        set(SYSTEM_LIBRARIES "")
-    elseif(NOT WASM)
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
-        set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -rdynamic -Wl,-rpath,./libs") # rdynamic is needed by backtrace.h used in crash handler
-        set(SYSTEM_LIBRARIES dl rt)
-    endif()
-endif()
-set(framework_LIBRARIES ${framework_LIBRARIES} ${SYSTEM_LIBRARIES})
-
-if(FRAMEWORK_THREAD_SAFE)
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DTHREAD_SAFE)
-endif()
-
 if(FRAMEWORK_GRAPHICS)
-    set(OPENGLES "OFF" CACHE "Use OpenGL ES 1.0 or 2.0 (for mobiles devices)" STRING)
-    set(OpenGL_GL_PREFERENCE "LEGACY")
-    if(WASM)
-        set(OPENGLES "2.0")
-        set(framework_DEFINITIONS ${framework_DEFINITIONS} -DOPENGL_ES=2)
-    ELSEif(OPENGLES STREQUAL "2.0")
-        find_package(OpenGLES2 REQUIRED)
-        find_package(EGL REQUIRED)
-        set(framework_DEFINITIONS ${framework_DEFINITIONS} -DOPENGL_ES=2)
-        set(framework_INCLUDE_DIRS ${framework_INCLUDE_DIRS} ${EGL_INCLUDE_DIR} ${OPENGLES2_INCLUDE_DIR})
-        set(framework_LIBRARIES ${framework_LIBRARIES} ${EGL_LIBRARY} ${OPENGLES2_LIBRARY})
-    ELSEif(OPENGLES STREQUAL "1.0")
-        find_package(OpenGLES1 REQUIRED)
-        find_package(EGL REQUIRED)
-        set(framework_DEFINITIONS ${framework_DEFINITIONS} -DOPENGL_ES=1)
-        set(framework_INCLUDE_DIRS ${framework_INCLUDE_DIRS} ${EGL_INCLUDE_DIR} ${OPENGLES1_INCLUDE_DIR})
-        set(framework_LIBRARIES ${framework_LIBRARIES} ${EGL_LIBRARY} ${OPENGLES1_LIBRARY})
-    else()
-        ## TODO: CMake Documentation says that this is not the right
-        # Thing for Mac OS X, but it works for now.
-        if(APPLE)
-            include_directories(/usr/X11R6/include/)
-            link_directories(/usr/X11R6/lib/)
-            SET(OPENGL_LIBRARIES GL)
-        else()
-            if(USE_STATIC_LIBS)
-                set(CMAKE_FIND_LIBRARY_SUFFIXES ".so")
-                find_package(OpenGL REQUIRED)
-                set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
-            else()
-                find_package(OpenGL REQUIRED)            
-            endif()
-        endif()
-        set(USE_STATIC_LIBS OFF)
-        find_package(GLEW REQUIRED)
-        set(USE_STATIC_LIBS ON)
-        set(framework_LIBRARIES ${framework_LIBRARIES} ${GLEW_LIBRARY} ${OPENGL_LIBRARIES})
-        MESSAGE(${framework_LIBRARIES})
-    endif()
-    message(STATUS "OpenGL ES: " ${OPENGLES})
-
-    if(WIN32)
-        option(WINDOWS_CONSOLE "Enables console window on Windows platform" OFF)
-        if(WINDOWS_CONSOLE)
-            message(STATUS "Windows console: ON")
-        else()
-            set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -mwindows")
-            message(STATUS "Windows console: OFF")
-        endif()
-    elseif(NOT WASM)
-        set(framework_LIBRARIES ${framework_LIBRARIES} X11)
-    endif()
-
-    set(framework_SOURCES ${framework_SOURCES}
+    target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/graphics/animatedtexture.cpp
         ${CMAKE_CURRENT_LIST_DIR}/graphics/animatedtexture.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/apngloader.cpp
@@ -446,7 +185,7 @@ if(FRAMEWORK_GRAPHICS)
         ${CMAKE_CURRENT_LIST_DIR}/graphics/shader.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/shaderprogram.cpp
         ${CMAKE_CURRENT_LIST_DIR}/graphics/shaderprogram.h
-	${CMAKE_CURRENT_LIST_DIR}/graphics/shadermanager.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/graphics/shadermanager.cpp
         ${CMAKE_CURRENT_LIST_DIR}/graphics/shadermanager.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/textrender.cpp
         ${CMAKE_CURRENT_LIST_DIR}/graphics/textrender.h
@@ -454,6 +193,8 @@ if(FRAMEWORK_GRAPHICS)
         ${CMAKE_CURRENT_LIST_DIR}/graphics/texture.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/texturemanager.cpp
         ${CMAKE_CURRENT_LIST_DIR}/graphics/texturemanager.h
+        ${CMAKE_CURRENT_LIST_DIR}/graphics/truetypefont.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/graphics/truetypefont.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/vertexarray.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/shaders/newshader.h
         ${CMAKE_CURRENT_LIST_DIR}/graphics/shaders/shaders.h
@@ -508,30 +249,15 @@ if(FRAMEWORK_GRAPHICS)
         ${CMAKE_CURRENT_LIST_DIR}/core/graphicalapplication.cpp
         ${CMAKE_CURRENT_LIST_DIR}/core/graphicalapplication.h
     )
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DFW_GRAPHICS)
 else()
-    set(framework_SOURCES ${framework_SOURCES}
+    target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/core/consoleapplication.cpp
         ${CMAKE_CURRENT_LIST_DIR}/core/consoleapplication.h
     )
 endif()
 
 if(FRAMEWORK_SOUND)
-    find_package(OpenAL REQUIRED)
-    find_package(VorbisFile REQUIRED)
-    find_package(Vorbis REQUIRED)
-    find_package(Ogg REQUIRED)
-
-    set(framework_INCLUDE_DIRS ${framework_INCLUDE_DIRS} ${OPENAL_INCLUDE_DIR} ${VORBISFILE_INCLUDE_DIR})
-    set(framework_LIBRARIES ${OPENAL_LIBRARY} ${VORBISFILE_LIBRARY} ${VORBIS_LIBRARY} ${OGG_LIBRARY} ${framework_LIBRARIES})
-
-    if(WIN32)
-        set(framework_LIBRARIES ${framework_LIBRARIES} winmm)
-    elseif(APPLE)
-        set(framework_LIBRARIES ${framework_LIBRARIES} System)
-    endif()
-
-    set(framework_SOURCES ${framework_SOURCES}
+    target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/sound/combinedsoundsource.cpp
         ${CMAKE_CURRENT_LIST_DIR}/sound/combinedsoundsource.h
         ${CMAKE_CURRENT_LIST_DIR}/sound/declarations.h
@@ -552,18 +278,10 @@ if(FRAMEWORK_SOUND)
         ${CMAKE_CURRENT_LIST_DIR}/sound/wavsoundfile.cpp
         ${CMAKE_CURRENT_LIST_DIR}/sound/wavsoundfile.h
     )
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DFW_SOUND)
 endif()
 
 if(FRAMEWORK_NET)
-    if(WIN32)
-        set(NET_LIBRARIES ws2_32 mswsock)
-    else()
-        set(NET_LIBRARIES "")
-    endif()
-    set(framework_LIBRARIES ${framework_LIBRARIES} ${NET_LIBRARIES})
-
-    set(framework_SOURCES ${framework_SOURCES}
+    target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/net/connection.cpp
         ${CMAKE_CURRENT_LIST_DIR}/net/connection.h
         ${CMAKE_CURRENT_LIST_DIR}/net/declarations.h
@@ -591,11 +309,10 @@ if(FRAMEWORK_NET)
         ${CMAKE_CURRENT_LIST_DIR}/http/websocket.h
         ${CMAKE_CURRENT_LIST_DIR}/http/result.h
     )
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DFW_NET)
 endif()
 
 if(FRAMEWORK_XML)
-    set(framework_SOURCES ${framework_SOURCES}
+    target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/xml/tinyxml.cpp
         ${CMAKE_CURRENT_LIST_DIR}/xml/tinyxml.h
         ${CMAKE_CURRENT_LIST_DIR}/xml/tinystr.cpp
@@ -603,13 +320,4 @@ if(FRAMEWORK_XML)
         ${CMAKE_CURRENT_LIST_DIR}/xml/tinyxmlerror.cpp
         ${CMAKE_CURRENT_LIST_DIR}/xml/tinyxmlparser.cpp
     )
-    set(framework_DEFINITIONS ${framework_DEFINITIONS} -DFW_XML)
 endif()
-
-if(EXTRA_LIBS)
-    set(framework_LIBRARIES ${framework_LIBRARIES} ${EXTRA_LIBS})
-endif()
-
-include_directories(${framework_INCLUDE_DIRS})
-add_definitions(${framework_DEFINITIONS})
-

@@ -32,6 +32,8 @@
 
 #define LUA_LIB
 
+#include <climits>
+
 extern "C" {
 #if defined(_MSC_VER)
 #include <luajit/lua.h>

@@ -8,12 +8,9 @@
     "vendor": {
         "astraclient.note/v1": {
             "comment": [
-                "The vc17 solution (vc17/AstraClient.sln) remains the canonical Windows build path for AstraClient.",
-                "This CMakePresets.json defines the parallel cross-platform build path, enabled in Phase 0",
-                "and exercised in later phases (Linux/macOS CI, headless tooling). The vc17 .sln is the source",
-                "of truth for shipping Windows binaries; CMake is the portable mirror.",
-                "Triplet x64-windows-static matches the vc17 /MT static-CRT configuration so the vcpkg",
-                "binary cache is shared between both build paths."
+                "CMake is now the canonical build path for AstraClient on Windows.",
+                "This project uses vcpkg in manifest mode for dependency management.",
+                "Triplet x64-windows-static matches the /MT static-CRT configuration."
             ]
         }
     },
@@ -21,7 +18,7 @@
         {
             "name": "windows-x64-static",
             "displayName": "Windows x64 (static, vcpkg)",
-            "description": "Parallel CMake path mirroring the vc17 static-CRT Windows build. The vc17 .sln remains the canonical Windows build; this preset is the portable mirror enabled in P0 and exercised later (Linux/macOS CI, headless tooling). Triplet x64-windows-static matches vc17 /MT so the vcpkg cache is shared.",
+            "description": "Canonical CMake build for AstraClient on Windows. Uses x64-windows-static triplet.",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/windows-x64-static",
             "cacheVariables": {

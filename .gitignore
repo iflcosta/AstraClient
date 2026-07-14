@@ -11,6 +11,7 @@ symbols/
 *.ilk
 *.exp
 *.lib
+*.exe
 
 # Visual Studio / MSBuild
 .vs/
@@ -61,6 +62,7 @@ vcpkg_installed/
 # Logs / diagnostics
 *.log
 *.dmp
+crashlog.txt
 
 # IDEs / editors
 .vscode/
