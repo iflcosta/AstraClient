@@ -41,6 +41,51 @@ extern "C" {
 
 LuaInterface g_lua;
 
+namespace {
+
+// LuaJIT 2025+ runs VM events and finalizers on a dedicated lua_State. OTClient
+// keeps the active state in g_lua.L, so every C callback must temporarily point
+// it at the state supplied by LuaJIT. raiseError() restores the previous state
+// explicitly because lua_error may bypass C++ stack unwinding.
+class LuaStateGuard
+{
+public:
+    LuaStateGuard(lua_State*& state, lua_State* currentState) :
+        m_state(state), m_previousState(state), m_currentState(currentState)
+    {
+        m_state = m_currentState;
+    }
+
+    ~LuaStateGuard()
+    {
+        restore();
+    }
+
+    void restore()
+    {
+        if (!m_active)
+            return;
+
+        m_state = m_previousState;
+        m_active = false;
+    }
+
+    int raiseError()
+    {
+        lua_State* currentState = m_currentState;
+        restore();
+        return lua_error(currentState);
+    }
+
+private:
+    lua_State*& m_state;
+    lua_State* m_previousState;
+    lua_State* m_currentState;
+    bool m_active{true};
+};
+
+} // namespace
+
 LuaInterface::LuaInterface()
 {
     L = nullptr;
@@ -605,6 +650,8 @@ int LuaInterface::newSandboxEnv()
 
 int LuaInterface::luaScriptLoader(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     // loads the script as a function
     std::string fileName = g_lua.popString();
 
@@ -619,6 +666,8 @@ int LuaInterface::luaScriptLoader(lua_State* L)
 
 int LuaInterface::lua_dofile(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     std::string file = g_lua.popString();
 
     try {
@@ -627,13 +676,14 @@ int LuaInterface::lua_dofile(lua_State* L)
         return g_lua.stackSize();
     } catch(stdext::exception& e) {
         g_lua.pushString(e.what());
-        g_lua.error();
-        return 0;
+        return stateGuard.raiseError();
     }
 }
 
 int LuaInterface::lua_dofiles(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     std::string contains = "";
     if(g_lua.getTop() > 2) {
         contains = g_lua.popString();
@@ -645,13 +695,20 @@ int LuaInterface::lua_dofiles(lua_State* L)
     }
 
     std::string directory = g_lua.popString();
-    g_lua.loadFiles(directory, recursive, contains);
+    try {
+        g_lua.loadFiles(directory, recursive, contains);
+    } catch(stdext::exception& e) {
+        g_lua.pushString(e.what());
+        return stateGuard.raiseError();
+    }
 
     return 0;
 }
 
 int LuaInterface::lua_loadfile(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     std::string fileName = g_lua.popString();
 
     try {
@@ -660,13 +717,14 @@ int LuaInterface::lua_loadfile(lua_State* L)
     } catch(stdext::exception& e) {
         g_lua.pushNil();
         g_lua.pushString(e.what());
-        g_lua.error();
-        return 2;
+        return stateGuard.raiseError();
     }
 }
 
 int LuaInterface::luaErrorHandler(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     // pops the error message
     auto error = g_lua.popString();
 
@@ -681,9 +739,14 @@ int LuaInterface::luaErrorHandler(lua_State* L)
 
 int LuaInterface::luaCppFunctionCallback(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     // retrieves function pointer from userdata
     auto funcPtr = static_cast<LuaCppFunctionPtr*>(g_lua.popUpvalueUserdata());
-    VALIDATE(funcPtr);
+    if (!funcPtr || !funcPtr->get()) {
+        g_lua.pushString("C++ callback has no associated function");
+        return stateGuard.raiseError();
+    }
 
     int numRets = 0;
 
@@ -694,21 +757,23 @@ int LuaInterface::luaCppFunctionCallback(lua_State* L)
     try {
         g_lua.m_cppCallbackDepth++;
         numRets = (*(funcPtr->get()))(&g_lua);
-        g_lua.m_cppCallbackDepth--;
 #ifndef NDEBUG
         if (numRets != g_lua.stackSize()) {
             throw stdext::exception(stdext::format("LuaInterface::luaCppFunctionCallback, numRets != g_lua.stackSize() (%i != %i)", numRets, g_lua.stackSize()));
         }
 #endif
+        g_lua.m_cppCallbackDepth--;
     } catch(stdext::exception& e) {
+        g_lua.m_cppCallbackDepth--;
         // cleanup stack
         while(g_lua.stackSize() > 0)
             g_lua.pop();
         numRets = 0;
         g_lua.pushString(stdext::format("C++ call failed: %s", g_lua.traceback(e.what())));
-        g_lua.error();
+        return stateGuard.raiseError();
     }
     catch(std::exception& e) {
+        g_lua.m_cppCallbackDepth--;
         // Any *clean* C++ exception (std::bad_alloc from OOM, std::length_error /
         // std::out_of_range from a bogus argument, std::bad_cast, ...) unwinds safely, so
         // turn it into a RECOVERABLE lua error -- same path as the stdext catch above --
@@ -721,9 +786,10 @@ int LuaInterface::luaCppFunctionCallback(lua_State* L)
             g_lua.pop();
         numRets = 0;
         g_lua.pushString(stdext::format("C++ call failed: %s", g_lua.traceback(e.what())));
-        g_lua.error();
+        return stateGuard.raiseError();
     }
     catch (...) {
+        g_lua.m_cppCallbackDepth--;
         // Non-C++ / structural failures only (SEH: access violation, etc. -- /EHa routes
         // them here). Continuing after these would run on corrupted state, so keep the
         // fail-fast fatal; the fix for those is to harden the offending binding (don't
@@ -736,8 +802,11 @@ int LuaInterface::luaCppFunctionCallback(lua_State* L)
 
 int LuaInterface::luaCollectCppFunction(lua_State* L)
 {
+    LuaStateGuard stateGuard(g_lua.L, L);
+
     auto funcPtr = static_cast<LuaCppFunctionPtr*>(g_lua.popUserdata());
-    VALIDATE(funcPtr);
+    if (!funcPtr)
+        return 0;
     funcPtr->reset();
     g_lua.m_totalFuncRefs--;
     return 0;
@@ -745,15 +814,10 @@ int LuaInterface::luaCollectCppFunction(lua_State* L)
 
 int LuaInterface::luaResumeThread(lua_State* L)
 {
-    // Same contract as coroutine.resume(co, ...), but with g_lua's current-thread pointer
-    // (g_lua.L) aimed at `co` for the duration of the resume. g_lua.L is set once in
-    // createLuaState and never otherwise synced, so a C++ binding (luaCppFunctionCallback
-    // -> g_lua.*) called from INSIDE a coroutine used to read the MAIN thread's stack
-    // instead of the coroutine's and hard-crash ("C++ call failed") -- which is why
-    // COROUTINE_SAFE was off in the game_helper scripting engine. Pointing g_lua.L at co
-    // here makes those bindings operate on the right stack. lua_resume RETURNS its status
-    // (it never longjmps out past this frame), so the restore below always runs, even when
-    // the script errors. Only the scripting engine calls this (__resumeScriptThread).
+    LuaStateGuard stateGuard(g_lua.L, L);
+
+    // Same contract as coroutine.resume(co, ...). Point g_lua.L at the coroutine
+    // for the duration of lua_resume so bindings operate on the correct stack.
     if (lua_type(L, 1) != LUA_TTHREAD) {
         lua_pushboolean(L, 0);
         lua_pushstring(L, "resumeThread: argument #1 must be a coroutine");
@@ -1456,12 +1520,7 @@ void LuaInterface::loadFiles(std::string directory, bool recursive, std::string 
         if(!contains.empty() && fileName.find(contains) == std::string::npos)
             continue;
 
-        try {
-            g_lua.loadScript(fullPath);
-            g_lua.call(0, 0);
-        } catch(stdext::exception& e) {
-            g_lua.pushString(e.what());
-            g_lua.error();
-        }
+        g_lua.loadScript(fullPath);
+        g_lua.call(0, 0);
     }
 }

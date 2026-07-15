@@ -155,7 +155,7 @@ LONG CALLBACK ExceptionHandler(PEXCEPTION_POINTERS e)
     ss << stdext::format("build compiler: %s\n", BUILD_COMPILER);
     ss << stdext::format("build date: %s\n", __DATE__);
     ss << stdext::format("build type: %s\n", BUILD_TYPE);
-    ss << stdext::format("build revision: %s (%s)\n", BUILD_REVISION, BUILD_COMMIT);
+    ss << stdext::format("build revision: %d (%s)\n", BUILD_REVISION, BUILD_COMMIT);
     ss << stdext::format("crash date: %s\n", stdext::date_time_string());
     ss << stdext::format("exception: %s (0x%08lx)\n", getExceptionName(e->ExceptionRecord->ExceptionCode), e->ExceptionRecord->ExceptionCode);
     // NOTE: %lx is 32-bit on Windows (LLP64); use %llx so 64-bit addresses are not

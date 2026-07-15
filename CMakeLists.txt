@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+# Match the static vcpkg triplet while still using the debug CRT for Debug builds.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 project(AstraClient C CXX)
 
@@ -25,11 +26,14 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
 # Build options
-option(FRAMEWORK_SOUND "Use SOUND" OFF)
+option(FRAMEWORK_SOUND "Use SOUND" ON)
 option(FRAMEWORK_GRAPHICS "Use GRAPHICS" ON)
 option(FRAMEWORK_XML "Use XML" ON)
 option(FRAMEWORK_NET "Use NET" ON)
-option(CRASH_HANDLER "Generate crash reports" OFF)
+option(CRASH_HANDLER "Generate crash reports" ON)
+
+set(BUILD_COMMIT "devel" CACHE STRING "Git commit string used in diagnostics")
+set(BUILD_REVISION 0 CACHE STRING "Git revision used in diagnostics")
 
 # Find dependencies provided by vcpkg
 find_package(Boost REQUIRED COMPONENTS system filesystem iostreams asio lockfree process program_options uuid variant)
@@ -87,9 +91,12 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 # Preprocessor definitions
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     _WIN32_WINNT=0x0A00
+    NOMINMAX
+    WITH_ENCRYPTION
+    CLIENT
     BUILD_TYPE="${CMAKE_BUILD_TYPE}"
-    BUILD_COMMIT="devel"
-    BUILD_REVISION=0
+    BUILD_COMMIT="${BUILD_COMMIT}"
+    BUILD_REVISION=${BUILD_REVISION}
     GLEW_STATIC
 )
 
@@ -141,9 +148,23 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Vorbis::vorbisfile
     OpenAL::OpenAL
     LibLZMA::LibLZMA
-    iphlpapi
-    winmm
 )
+
+# Libraries used directly by the Windows platform, networking and crash code.
+# Keep these explicit: they were part of the former Visual Studio build and are
+# not all supplied transitively by Boost or the default MSVC linker settings.
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        bcrypt
+        dbghelp
+        iphlpapi
+        mswsock
+        psapi
+        shlwapi
+        winmm
+        ws2_32
+    )
+endif()
 
 # Link LuaJIT library
 if(LUAJIT_LIBRARY)
