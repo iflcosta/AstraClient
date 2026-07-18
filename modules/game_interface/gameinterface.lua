@@ -8,7 +8,7 @@ horizontalRightPanel = nil
 horizontalLeftPanel = nil
 
 local function isClassicViewActive()
-  return g_settings.getBoolean("classicView") and not g_gameConfig.isExtendedViewUI()
+  return g_settings.getBoolean("classicView") and g_gameConfig and not g_gameConfig.isExtendedViewUI()
 end
 
 local function getExtendedMaxZoomOut()
@@ -47,6 +47,7 @@ local panelArrowIds = {
 
 local function updatePanelArrowVisibility()
   if not gameRootPanel then return end
+  if not g_gameConfig then return end
 
   local visible = not g_gameConfig.isExtendedViewUI()
   for _, id in ipairs(panelArrowIds) do
