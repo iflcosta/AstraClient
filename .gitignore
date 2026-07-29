@@ -85,6 +85,9 @@ x64/
 build/
 [Bb]in/
 [Oo]bj/
+# Default do Visual Studio + CMake. out/build/ ja caia no `build/` acima, que
+# casa em qualquer nivel; isto cobre o resto (out/install/, caches soltos).
+out/
 
 # MSTest test Results
 [Tt]est[Rr]esult*/
